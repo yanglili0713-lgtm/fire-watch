@@ -1,71 +1,84 @@
 # Fire Watch · 火情检测与预警
 
-基于 YOLO11n 的火焰与烟雾检测系统，支持图像检测、视频分析、实时监控和告警复核。Vue 界面由 FastAPI 提供，后端使用 ONNX Runtime 推理、WebSocket 推送视频任务进度，并将记录存入 SQLite。
+Fire Watch 在图片、视频和实时视频流中识别火焰与烟雾。网页显示检测框、置信度和任务进度，并支持查询历史检测及复核告警。
 
-## 本地启动
+![Fire Watch 视频分析页面，左侧为原视频，右侧为带检测框的实时画面，下方显示检测进度和火情告警](docs/assets/video-analysis.png)
 
-在 Python 环境中安装 `requirements.txt`，或使用 `environment.yml` 创建环境。运行网站需要本地准备以下部署资产。
+*视频分析界面。选取本地视频后，可在同一页查看原视频、火焰和烟雾检测框，以及触发的火情告警。*
 
-|用途|默认路径|
-|---|---|
-|检测 ONNX 与封存部署配置|在 `03_experiments/home640/frozen_home/` 下放置 `model.onnx` 和对应的 `deployment.json`|
-|场景分类 ONNX| `03_experiments/cls_pilot/export/model.onnx` |
+[功能与技术](#功能与技术) · [本地运行](#本地运行) · [实验结果](#实验结果) · [训练与文档](#训练与文档)
 
-启动后访问 [监测页面](http://127.0.0.1:8765/) 或 [API 文档](http://127.0.0.1:8765/docs)。SQLite 数据库由服务自动创建在 `04_outputs/service/records.sqlite3`。
+## 功能与技术
+
+| 功能 | 操作与反馈 |
+| --- | --- |
+| 图像检测 | 上传单张或多张图片，查看火焰和烟雾检测框、类别和置信度，可按日期和类别查询结果。 |
+| 视频分析 | 上传本地视频，查看检测画面、进度和告警状态。任务结束后可下载结果视频。 |
+| 实时监控 | 接入 USB 摄像头或 RTSP 流，实时查看检测画面，支持单帧告警和多帧确认。 |
+| 告警复核 | 按时间、类别和复核状态查找事件，打开告警截图，确认火情或标记误报。 |
+
+前端为 Vue 网页，FastAPI 提供同源页面和 REST API，WebSocket 推送视频任务进度。模型通过 ONNX Runtime 推理，检测记录、视频任务与告警保存在 SQLite。
+
+## 本地运行
+
+### 1. 安装依赖
+
+在仓库根目录执行。已有项目虚拟环境时，先激活它。
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+也可使用 [Conda 环境定义](environment.yml)。
+
+### 2. 准备部署文件
+
+本仓库提交代码和文档。数据集、模型权重、历史实验和运行时数据库保存在本地。
+
+| 用途 | 默认位置 |
+| --- | --- |
+| 火焰与烟雾检测 | 将同一次封存生成的 `model.onnx` 与 `deployment.json` 放入 `03_experiments/home640/frozen_home/` |
+| 场景分类 | 将分类模型放入 `03_experiments/cls_pilot/export/model.onnx` |
+
+部署模型位置可在 [inference.yaml](02_configs/inference.yaml) 中配置。权重准备、训练和导出流程见 [实验说明](docs/EXPERIMENTS.md)。
+
+### 3. 启动服务
 
 ```powershell
 python 05_serve.py
 ```
 
-数据集和模型权重需要在本地准备。数据来源、划分、许可和哈希校验说明见 [DATASET.md](docs/DATASET.md)。训练与部署分别使用独立的入口，可通过 [配置](02_configs/inference.yaml) 指定部署模型。
+访问 [监测页面](http://127.0.0.1:8765/) 或 [API 文档](http://127.0.0.1:8765/docs)。SQLite 数据库会自动创建在 `04_outputs/service/records.sqlite3`。在 Windows 上也可运行 [start.cmd](start.cmd)。用 HBuilderX 编辑页面时，打开 [05_frontend](05_frontend/) 目录，保存后通过 FastAPI 地址刷新页面。
 
-## Home-fire 基线与消融
+## 实验结果
 
-原版 YOLO11n 基线与 A、B、AB 单种子实验均使用 640×640、100 轮、patience 20、seed 42，在同一 3,162 张训练图、1,093 张验证图上比较。验证集 mAP50–95 分别为 61.26%、61.09%、62.88%、62.21%。这些数值采用各实验封存的最佳权重。实验命令见 [P3 实验文档](docs/P3_EXPERIMENT.md)。
+四组模型均使用 Home-fire 冻结划分中的 **3,162 张训练图、1,093 张验证图**。输入为 640 × 640，训练 100 轮，seed 42。表中指标来自封存权重在验证集上的评估。
 
-## 本地和服务器同步清单
+| 模型 | mAP50 | mAP50–95 | 1% 类别误报预算下小火焰召回 | 1% 类别误报预算下小烟雾召回 |
+| --- | ---: | ---: | ---: | ---: |
+| YOLO11n | 91.86% | 61.26% | 83.46% | 69.05% |
+| YOLO11n + A（细节） | 92.40% | 61.09% | 79.27% | 75.00% |
+| YOLO11n + B（上下文） | **92.77%** | **62.88%** | 83.73% | 77.38% |
+| YOLO11n + AB | 92.68% | 62.21% | **87.40%** | **80.95%** |
 
-在原项目根目录按同名路径覆盖，新增文件也放到对应位置。按二进制方式传输，保持文件内容和换行不变。无需压缩项目。
+四组在 1% 类别误报预算下均误报了 3 张无火图和 5 张无烟图。AB 比 B 多检出 14 个小火焰和 3 个小烟雾。以上结果来自单种子验证实验，独立测试集留给最终选型后评估。
 
-|位置|覆盖|新增或核对|
-|---|---|---|
-|根目录|`01_prepare.py`、`02_train.py`、`03_evaluate.py`、`04_export.py`、`07_baseline.py`、`09_split_v11.py`、`10_validate.py`、`11_analyze.py`、`12_freeze.py`、`README.md`|`requirements-gpu.txt`|
-|`firewatch/`|`app.py`、`audit.py`、`breakdown.py`、`common.py`、`diagnostics.py`、`inference.py`、`integrity.py`、`protocol.py`|`home.py`|
-|`02_configs/`|`inference.yaml`|`home.yaml`、`frozen_home.json`|
-|`01_dataset/`|保留原始压缩包|`train.zip`、`val.zip`、`test.zip`|
-|`models/`|同一文件无需重传|`yolo11n.pt`|
-|`tests/`|`check_resume.py`、`test_system.py`、`test_v11.py`| |
-|`docs/`|`DATASET.md`、`BASELINE.md`、`ERROR_ANALYSIS.md`、`EXPERIMENTS.md`、`TEST_REPORT.md`| |
+## 训练与文档
 
-保留未修改的源文件。无需上传 Windows 的 .venv、缓存、04_outputs 和历史实验目录。01_dataset/home 由同一套代码重建，校验通过后才会使用。若两端结果也需同步，训练后将整个 03_experiments/home640 按原路径传回本地，保留服务器上的原件。请使用持久磁盘或及时备份临时目录中的实验。
+从 [Home-fire 发布页](https://github.com/PengBo0/Home-fire-dataset/releases/tag/v1.0.0) 获取 `train.zip`、`val.zip`、`test.zip`，放到本地 `01_dataset/`。将匹配冻结哈希的官方 `yolo11n.pt` 放到 `models/`，然后按 [数据复核说明](docs/DATASET.md) 准备数据。
 
-本地 01_dataset 下只保留三个 ZIP 和 home。服务器端如有旧数据，核对来源后只清理该目录里的 D-Fire、dev、full、v11、diagnostics 及旧的 audit.log、dev.log、dev_verify.log、full.log、full_verify.log、reaudit_v11.log、v11_split.log、verified.jsonl、verified_v11.jsonl。保留历史实验及权重。
-
-## GPU 服务器
-
-从已有项目根目录执行。使用已装匹配 CUDA 的 PyTorch 和 torchvision 的 Python 3.10 或 3.11 环境。
+GPU 环境需安装匹配 CUDA 的 PyTorch 和 torchvision。安装 [GPU 训练依赖](requirements-gpu.txt) 后，可执行以下命令检查环境并训练原版基线。
 
 ```bash
-conda activate paper_gpu
-nvidia-smi
-python -m pip install -r requirements-gpu.txt
-python -m pip check
 python 07_baseline.py --check --device 0
 python 07_baseline.py --name home640 --device 0
 ```
 
-预检应显示可用 CUDA、GPU 型号、空闲显存、4,255 张训练加验证图和 640 配置。若预检失败先修复环境。最后一行才会启动正式训练。可以在 tmux 会话内启动以避免 SSH 断线中断。
+- [系统架构](docs/ARCHITECTURE.md)
+- [数据划分与许可](docs/DATASET.md)
+- [训练、导出与断点恢复](docs/EXPERIMENTS.md)
+- [A、B、AB 消融方法](docs/P3_EXPERIMENT.md)
+- [失败样本分析](docs/ERROR_ANALYSIS.md)
+- [工程测试范围](docs/TEST_REPORT.md)
 
-## Windows 本机
-
-```powershell
-Set-Location D:\study_work\fire-watch
-.\.venv\Scripts\python.exe 07_baseline.py --device cpu --check
-.\.venv\Scripts\python.exe 07_baseline.py --device cpu --name home640
-```
-
-CPU 很慢，两端选一处正式训练。完整流程会生成验证报告、失败样本、ONNX 与封存目录，不会自动进行测试集评估。部署前需要取回 frozen_home 中的 model.onnx 和 deployment.json。旧分类器仍独立工作。
-
-[数据复核](docs/DATASET.md) · [指标](docs/BASELINE.md) · [错误分析](docs/ERROR_ANALYSIS.md) · [恢复和部署](docs/EXPERIMENTS.md) · [测试范围](docs/TEST_REPORT.md)
-
-仅用于研究和工程验证。数据来源、许可及泛化限制见数据复核。
+本项目用于研究与工程验证。
