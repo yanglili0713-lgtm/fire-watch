@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Fire Watch · 火情监测</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div id="app" class="shell" v-cloak>
+  <header class="topbar">
+    <a href="/" class="brand" aria-label="Fire Watch 首页" @click.prevent="go(0)">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span class="brand-text">Fire Watch <span>火情监测</span></span>
+    </a>
+    <div class="service" :class="service" role="status">
+      <span class="signal" aria-hidden="true"></span>
+      {{service==='ready'?'服务在线':service==='checking'?'连接中':'服务暂不可用'}}
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <nav aria-label="主导航">
+      <button type="button" v-for="(view,i) in tabs" :key="view" :class="{active:tab===i}"
+        :aria-current="tab===i?'page':null" @click="go(i)">
+        <span class="nav-icon" :class="'nav-icon-'+i" aria-hidden="true"></span>{{view}}
+      </button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="page-title">
+      <div><h1>{{tabs[tab]}}</h1><p>{{descriptions[tab]}}</p></div>
+      <time v-if="tab===0 && stats.today" class="date-pill" :datetime="stats.today">{{stats.today}}</time>
+    </div>
+
+    <template v-if="tab===0">
+      <section class="stats-grid" aria-label="今日统计">
+        <div v-for="(label,key) in counters" :key="key" class="metric" :class="key">
+          <span>今日{{label}}</span>
+          <b>{{stats[key]===undefined?'—':stats[key]}}</b>
+          <button class="text-button metric-link" type="button" @click="go(key==='images'?1:key==='video'?2:4)">
+            {{key==='images'?'分析图片':key==='video'?'查看视频任务':'查看告警'}} <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+      <section class="panel overview-monitor">
+        <div class="scope-mark" aria-hidden="true"></div>
+        <div><h2>实时视频监控</h2><p>启动摄像头或接入 RTSP 视频流进行检测。</p></div>
+        <button type="button" class="primary" @click="go(3)">进入实时监控 <span aria-hidden="true">→</span></button>
+      </section>
+    </template>
+
+    <template v-if="tab===1">
+      <section class="panel workspace" aria-labelledby="image-title">
+        <div class="panel-heading"><h2 id="image-title">图片工作区</h2>
+          <label class="compact-field">分析方式
+            <select v-model="task" :disabled="imageBusy"><option value="detect">目标检测</option><option value="classify">场景分类</option></select>
+          </label>
+        </div>
+        <input class="file-input" id="images" ref="imageInput" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp"
+          multiple :disabled="imageBusy" @change="pickImages">
+        <div class="dropzone" :class="{dragging:imageDrag}" @dragover.prevent="imageDrag=!imageBusy"
+          @dragleave="imageDrag=false" @drop.prevent="imageDrag=false;pickImages($event)">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <h3>{{files.length ? '已选择 '+files.length+' 张图片' : '选择或拖入图片'}}</h3>
+          <p>{{fileGuide.image}}</p>
+          <button type="button" :disabled="imageBusy" @click="$refs.imageInput.click()">{{files.length?'重新选择':'选择图片'}}</button>
+        </div>
+        <div v-if="inputs.length" class="image-grid">
+          <figure v-for="(src,i) in inputs" :key="src">
+            <img :src="src" alt="本次待检测图片"><figcaption>{{files[i].name}}</figcaption>
+          </figure>
+        </div>
+        <div class="actions" v-if="files.length">
+          <button type="button" :disabled="imageBusy" @click="clearImages">清除</button>
+          <button type="button" class="primary" :disabled="imageBusy" @click="analyse">{{imageBusy?'正在分析…':'开始分析'}}</button>
+        </div>
+        <p v-if="imageError" class="error" role="alert">{{imageError}}</p>
+        <div v-if="imageResults.length" class="notice" role="status">
+          <div class="notice-title"><b>分析完成</b><span>{{imageResults.length}} 张图片</span></div>
+          <div v-for="(row,i) in imageResults" :key="row.id" class="summary-row">
+            <span>图片 {{i+1}}</span>
+            <div class="tokens" v-if="row.rows.length">
+              <span v-for="(item,j) in row.rows" :key="j" class="token" :class="item.label">{{labelName(item.label)}} {{percent(item.confidence)}}</span>
+            </div>
+            <span v-else class="subtle">未检出目标</span>
+            <a :href="row.image" target="_blank" rel="noopener">查看结果图 ↗</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="history-title">
+        <div class="panel-heading">
+          <h2 id="history-title">图像检测历史</h2>
+          <button type="button" :aria-expanded="String(recordsOpen)" @click="openHistory">{{recordsOpen?'收起历史':'查询历史'}}</button>
+        </div>
+        <template v-if="recordsOpen">
+          <form class="filters" @submit.prevent="searchRecords">
+            <label>起始日期<input type="date" v-model="recordFilters.since"></label>
+            <label>结束日期<input type="date" v-model="recordFilters.until"></label>
+            <label>类别<select v-model="recordFilters.label">
+              <option value="">全部类别</option>
+              <option v-for="(name,key) in names" :key="key" :value="key">{{name}}</option>
+            </select></label>
+            <button type="submit" class="primary">查询</button><button type="button" @click="resetRecords">清除筛选</button>
+          </form>
+          <p v-if="recordsLoading" class="empty" role="status">正在查询…</p>
+          <p v-else-if="recordsError" class="error" role="alert">{{recordsError}}</p>
+          <p v-else-if="!records.length" class="empty">暂无符合条件的图像记录</p>
+          <template v-else>
+            <p class="subtle">最近 {{records.length}} 条记录<span v-if="records.length===100">，可按日期缩小范围</span></p>
+            <ul class="item-list">
+              <li v-for="r in records" :key="r.id" class="list-row">
+                <span class="list-main"><b>{{recordHeading(r)}}</b><small>{{dateTime(r.created)}}</small></span>
+                <span class="subtle">{{recordSummary(r)}}</span>
+                <a :href="r.image" target="_blank" rel="noopener">查看结果 ↗</a>
+              </li>
+            </ul>
+          </template>
+        </template>
+      </section>
+    </template>
+
+    <section v-if="tab===2||tab===3" class="panel workspace" aria-labelledby="video-title">
+      <div class="panel-heading">
+        <h2 id="video-title">{{tab===2?'视频工作区':'监控工作区'}}</h2>
+        <span class="chip" :class="{working:videoHere&&videoLocked}">{{videoHere&&videoLocked?(hideFrames?'正在停止':videoStarting?'正在启动':'检测中'):'待启动'}}</span>
+      </div>
+      <div v-if="videoLocked&&!videoHere" class="notice attached-task">
+        <span>另一个视频任务正在进行。</span><button type="button" @click="go(videoTab)">切换到任务</button>
+      </div>
+      <div v-if="tab===2" class="video-file">
+        <input class="file-input" id="video-file" ref="videoInput" type="file"
+          accept=".mp4,.mov,.webm,.avi,.mkv,.m4v" :disabled="videoLocked" @change="pickVideo">
+        <div class="dropzone compact-drop" :class="{dragging:videoDrag}" @dragover.prevent="videoDrag=!videoLocked"
+          @dragleave="videoDrag=false" @drop.prevent="videoDrag=false;pickVideo($event)">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <div><h3>{{video?video.name:'选择或拖入视频'}}</h3><p>{{fileGuide.video}}</p></div>
+          <button type="button" :disabled="videoLocked" @click="$refs.videoInput.click()">{{video?'重新选择':'选择视频'}}</button>
+        </div>
+      </div>
+      <div class="video-controls">
+        <template v-if="tab===3">
+          <label>视频源<select v-model="source" :disabled="videoLocked"><option value="camera">USB 摄像头</option><option value="rtsp">RTSP 视频流</option></select></label>
+          <label v-if="source==='rtsp'" class="wide-field">视频流地址
+            <input v-model.trim="rtsp" type="password" autocomplete="off" placeholder="rtsp://…" :disabled="videoLocked">
+          </label>
+          <label v-else>摄像头编号<input type="number" min="0" max="16" v-model.number="camera" :disabled="videoLocked"></label>
+        </template>
+        <label>告警模式<select v-model="mode" :disabled="videoLocked"><option value="temporal">时序确认</option><option value="single">单帧告警</option></select></label>
+        <div class="action-group">
+          <button type="button" class="primary" @click="begin" :disabled="videoLocked || (tab===2 && !video)">启动检测</button>
+          <button v-if="videoHere&&videoRunning" type="button" class="danger" @click="stop" :disabled="stopBusy||hideFrames">{{hideFrames?'正在停止…':'停止检测'}}</button>
+        </div>
+      </div>
+
+      <div v-if="videoHere&&videoError" class="error" role="alert">{{videoError}}</div>
+      <div v-if="showSourceVideo||visiblePreview" class="streams" :class="{paired:showSourceVideo&&visiblePreview}">
+        <figure v-if="showSourceVideo" class="stream">
+          <figcaption><span>原视频</span></figcaption>
+          <video :key="localVideo" :src="localVideo" controls playsinline preload="metadata"></video>
+        </figure>
+        <figure v-if="visiblePreview" class="stream">
+          <figcaption><span>检测画面</span><span class="stream-live">实时更新</span></figcaption>
+          <img :src="visiblePreview" alt="当前任务检测画面">
+        </figure>
+      </div>
+      <div v-else class="monitor-empty" role="status">
+        <div class="scope-mark" aria-hidden="true"></div>
+        <b>{{videoHere&&videoLocked?(hideFrames?'正在停止检测':'等待检测画面'):'暂无检测画面'}}</b>
+        <span v-if="!videoLocked">{{tab===2?'选择视频后开始分析':'启动检测后显示当前视频源'}}</span>
+      </div>
+      <div v-if="videoHere&&videoRunning&&videoStatus" class="progress-box">
+        <div><span>{{videoStatus.frames || 0}} 帧</span><span v-if="progressPercent!==null">{{progressPercent}}%</span></div>
+        <progress v-if="progressPercent!==null" aria-label="视频检测进度" :value="progressPercent" max="100"></progress>
+        <div v-if="videoStatus.alert && !hideFrames" class="frame-status" :class="{warning:videoStatus.alert.state==='CONFIRMED'}">
+          <b>{{alertLabels[videoStatus.alert.state] || '检测中'}}</b>
+          <span v-if="videoStatus.counts">火焰 {{videoStatus.counts.fire}} · 烟雾 {{videoStatus.counts.smoke}}</span>
+        </div>
+      </div>
+      <div v-if="videoHere&&videoCompletion && (videoCompletion.status==='done'||videoCompletion.status==='stopped')" class="notice" role="status">
+        <div class="notice-title"><b>{{videoCompletion.status==='done'?'检测完成':'检测已停止'}}</b><span>已处理 {{videoCompletion.frames}} 帧</span>
+          <a v-if="videoCompletion.result" :href="videoCompletion.result" download>下载结果视频</a>
+          <button type="button" class="text-button" @click="go(4)">查看告警记录 ↗</button>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="tab===0||tab===4" class="panel" aria-labelledby="alarms-title">
+      <div class="panel-heading"><h2 id="alarms-title">{{tab===0?'最近告警':'告警事件'}}</h2>
+        <button v-if="tab===0" class="text-button" type="button" @click="go(4)">全部告警 ↗</button>
+      </div>
+      <form v-if="tab===4" class="filters" @submit.prevent="loadAlarms">
+        <label>开始时间<input type="datetime-local" v-model="filters.since"></label>
+        <label>结束时间<input type="datetime-local" v-model="filters.until"></label>
+        <label>类别<select v-model="filters.label"><option value="">全部类别</option><option value="fire">火焰</option><option value="smoke">烟雾</option></select></label>
+        <label>复核状态<select v-model="filters.status"><option value="">全部状态</option><option v-for="(name,key) in reviews" :value="key" :key="key">{{name}}</option></select></label>
+        <button type="submit" class="primary">查询</button>
+      </form>
+      <p v-if="alarmError" class="error" role="alert">{{alarmError}}</p>
+      <p v-if="!alarms.length && !alarmError" class="empty">{{tab===0?'暂无告警':'暂无符合条件的告警记录'}}</p>
+      <ul v-else-if="alarms.length" class="item-list">
+        <li v-for="e in alarms" :key="e.id">
+          <details>
+            <summary class="list-row">
+              <span class="list-main"><b>{{e.labels.map(labelName).join(' / ')}}</b><small>{{dateTime(e.created)}}</small></span>
+              <span class="chip" :class="{working:e.review==='confirmed'}">{{reviews[e.review] || '待复核'}}</span>
+              <span class="list-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="detail">
+              <span>最高置信度 {{percent(e.confidence)}}</span>
+              <a v-if="e.snapshot" :href="e.snapshot" target="_blank" rel="noopener">查看告警截图 ↗</a>
+              <button type="button" @click="review(e,'confirmed')" :disabled="!!reviewBusy">确认火情</button>
+              <button type="button" @click="review(e,'dismissed')" :disabled="!!reviewBusy">标记误报</button>
+            </div>
+          </details>
+        </li>
+      </ul>
+    </section>
+  </main>
+</div>
+<script src="/vue.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

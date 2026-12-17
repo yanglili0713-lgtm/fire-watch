@@ -1,0 +1,9 @@
+detect: 03_experiments/home640/frozen_home/model.onnx
+classify: 03_experiments/cls_pilot/export/model.onnx
+device: cpu
+size: 640
+confidence: {fire: 0.25, smoke: 0.25}
+iou: 0.45
+max_det: 300
+image_mb: 10
+video_mb: 300

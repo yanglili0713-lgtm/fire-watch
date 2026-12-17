@@ -1,0 +1,9 @@
+{
+  "01_dataset/test.zip": "fdc734103a2606da901d05d514623f2a874a01aee9f0cb89b5b26279017607b6",
+  "01_dataset/val.zip": "ffe0444340b3baab129e24b75f1a67ec489f072be85ea7b1c2cc4c5ce7f6ef63",
+  "01_dataset/train.zip": "bf7135b0e3caf0181b5e74cb34a717e4c1b79f90ad8d62a39af04b86e8a9a36c",
+  "02_configs/home.yaml": "060073f2faa4d2172352225561f28220633e253e6e6abca4e9d7275ee9988ff3",
+  "models/yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "01_dataset/home/manifest.jsonl": "e153fcff9e78d44511b1569213732db5e34d30f3c485aa55dda9029fbed64c1b",
+  "01_dataset/home/detect.yaml": "5e7670cdd660176862b8cb491dbd27e06bb9573076e9a01096082c48c2096324"
+}

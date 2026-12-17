@@ -1,0 +1,8 @@
+{
+  "models/yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "02_configs/baseline_v11.yaml": "44db3277c6c08316d7eb9929dbdd8c88d3aea712c07b674ba141a257774a1ddd",
+  "02_configs/inference.yaml": "d76b90cc8c43749c18fedf76c7a033d23b55f95e9068f06538959bc43590cd45",
+  "01_dataset/v11/manifest.jsonl": "2d900f02f3e0d869bb0b9c35b07cb952042815dda8d3181d4f6a4287d7400379",
+  "01_dataset/v11/detect.yaml": "c9af64d75331bf5204ceaf76c16add9772b79a0657cfdd98e8432c2851c6de81",
+  "requirements.txt": "3cdfbac04d691237bad7d495e7410c4ebfc471cd8f68bdebe1e4b39989d9cf1d"
+}

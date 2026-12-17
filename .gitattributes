@@ -1,0 +1,6 @@
+# These inputs are verified by SHA-256 against existing runs and data locks.
+/02_train.py -text
+/02_configs/home.yaml -text
+/02_configs/abg.yaml -text
+/firewatch/p3.py -text
+/firewatch/abg.py -text

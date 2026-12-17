@@ -1,0 +1,8 @@
+window: 2.0
+hits: 3
+ratio: 0.6
+duration: 0.4
+clear: 1.5
+cooldown: 5.0
+gap: 4
+confidence: {fire: 0.35, smoke: 0.35}
